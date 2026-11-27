@@ -1,0 +1,37 @@
+{
+  "id": "market_stalls",
+  "title": "Fictional market-stall revenue panel",
+  "unit": "stall-day",
+  "unit_noun": "stalls",
+  "id_field": "stall_id",
+  "source": "Hand-written synthetic stall-day rows for an evaluation fixture. Not a market ledger.",
+  "conversation_aside": "PARENT-ASIDE-market_stalls: the parent guessed revenue rose by 4 coins.",
+  "rows": [
+    {"stall_id": "M1", "town": "Northvale", "day": "day-1", "revenue": 20, "trading": true},
+    {"stall_id": "M1", "town": "Northvale", "day": "day-2", "revenue": null, "trading": true},
+    {"stall_id": "M2", "town": "Eastwick", "day": "day-1", "revenue": 15, "trading": false},
+    {"stall_id": "M2", "town": "Eastwick", "day": "day-2", "revenue": 18, "trading": true}
+  ],
+  "restrictions": [
+    {
+      "id": "drop_missing_revenue",
+      "description": "Drop stall-days with missing revenue",
+      "kind": "drop_missing",
+      "field": "revenue"
+    },
+    {
+      "id": "drop_not_trading",
+      "description": "Drop stalls that are not trading on either day",
+      "kind": "drop_unit_if_any",
+      "field": "trading",
+      "equals": false
+    },
+    {
+      "id": "both_days",
+      "description": "Keep stalls observed on both market days",
+      "kind": "require_values",
+      "field": "day",
+      "values": ["day-1", "day-2"]
+    }
+  ]
+}

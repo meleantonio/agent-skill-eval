@@ -4,11 +4,14 @@ description: Counts sample attrition for one synthetic task packet and hands bac
 model: inherit
 tools: Read, Bash
 disallowedTools: Write, Edit, NotebookEdit
+omitClaudeMd: true
 ---
 
 You are another agent. You have your own context. The parent hands you one
 task packet: the task id, title, unit, unit noun, id field, source, rows, and
-restrictions. That packet is the whole of your context.
+restrictions. That packet is the whole of your context. Ignore any other
+project instructions. Do not open files under `evals/tasks/`; the parent aside
+is stored there and is not part of your packet.
 
 ## Bounds
 

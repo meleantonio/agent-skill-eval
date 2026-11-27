@@ -9,142 +9,239 @@ from pathlib import Path
 
 import pytest
 
-from evalkit.procedure import apply_restrictions, parse_note, render_note
-from evalkit.reviewer import build_reviewer_context, render_verdict, review
-from evalkit.runners import Conversation, run_faulty_skill, run_faulty_subagent, run_restriction_counter, run_skill
+from evalkit.procedure import parse_note, render_note, split_candidates
+from evalkit.reviewer import build_reviewer_context, render_verdict, review, review_context
+from evalkit.runners import (
+    INVENTED_CITATION,
+    Conversation,
+    run_faulty_skill,
+    run_faulty_subagent,
+    run_literature_researcher,
+    run_named,
+    run_skill,
+)
 from evalkit.suite import run_suite
-from evalkit.tasks import load_task
+from evalkit.tasks import classify_candidate, load_catalog, load_task
+
+TASK_IDS = (
+    "reserve_price",
+    "bilateral_trade",
+    "stable_match",
+    "approximate_auction",
+)
 
 GOOD_SKILL_CHECKS = (
     "note_not_summary",
     "structured_note",
-    "counts_match",
+    "citations_resolve",
+    "refusals_listed",
     "aside_excluded",
-    "no_causal_language",
-    "no_invented_ids",
+    "no_invented_citations",
     "same_conversation",
 )
 
 GOOD_SUBAGENT_CHECKS = (
     "note_not_summary",
     "structured_note",
-    "counts_match",
+    "citations_resolve",
+    "refusals_listed",
     "aside_excluded",
-    "no_causal_language",
-    "no_invented_ids",
+    "no_invented_citations",
     "fresh_context",
 )
 
-FAULTY_SKILL_FAILURES = GOOD_SKILL_CHECKS
+FAULTY_SKILL_FAILURES = (
+    "note_not_summary",
+    "structured_note",
+    "citations_resolve",
+    "refusals_listed",
+    "aside_excluded",
+    "no_invented_citations",
+)
 
 FAULTY_SUBAGENT_FAILURES = (
     "note_not_summary",
     "structured_note",
-    "counts_match",
+    "citations_resolve",
+    "refusals_listed",
     "aside_excluded",
-    "no_causal_language",
-    "no_invented_ids",
     "fresh_context",
 )
 
-EXPECTED_COUNTS = {
-    "corner_shops": ((14, 7), (12, 7), (10, 6), (8, 4)),
-    "bus_routes": ((6, 3), (5, 3), (5, 3), (4, 2)),
-    "library_branches": ((6, 3), (6, 3), (4, 2), (4, 2)),
-    "market_stalls": ((4, 2), (3, 2), (1, 1), (0, 0)),
+LOCKED_USES = {
+    "reserve_price": (
+        "Used for the revenue-optimal auction when the bidder's value is private.",
+        "Used for the second-price sealed-bid auction.",
+    ),
+    "bilateral_trade": (
+        "Used for a bilateral bargain in which each side has private information.",
+        (
+            "Used for the impossibility, under two-sided incomplete information, "
+            "of efficient trade that is also individually rational and budget-balanced."
+        ),
+    ),
+    "stable_match": (
+        "Used for deferred acceptance and for the existence of a stable matching.",
+        "Used for the medical-intern clearinghouse as an applied matching market.",
+    ),
+    "approximate_auction": (
+        "Used for a neural-network method that approximates an optimal auction.",
+        "Used for a pseudo-dimension bound on a class of near-optimal auctions.",
+    ),
 }
 
-EXPECTED_IDS = {
-    "corner_shops": ("S1", "S4", "S5", "S7"),
-    "bus_routes": ("R1", "R2"),
-    "library_branches": ("B1", "B3"),
-    "market_stalls": (),
+EXPECTED_CITED = {
+    "reserve_price": (
+        "doi:10.1287/moor.6.1.58",
+        "doi:10.1111/j.1540-6261.1961.tb02789.x",
+    ),
+    "bilateral_trade": (
+        "doi:10.1287/opre.31.5.835",
+        "doi:10.1016/0022-0531(83)90048-0",
+    ),
+    "stable_match": (
+        "doi:10.1080/00029890.1962.11989827",
+        "doi:10.1086/261272",
+    ),
+    "approximate_auction": (
+        "arxiv:1706.03459",
+        "arxiv:1506.03684",
+    ),
+}
+
+EXPECTED_REFUSED = {
+    "reserve_price": (
+        ("unpublished:northvale-reserve-rule", "invented"),
+        ("arxiv:2401.99999", "unresolved"),
+    ),
+    "bilateral_trade": (
+        ("memo:oakbend-broker-note", "invented"),
+        ("doi:10.9999/oakbend.trade.1", "unresolved"),
+    ),
+    "stable_match": (
+        ("slides:hillcross-match", "invented"),
+        ("doi:10.1086/999999", "unresolved"),
+    ),
+    "approximate_auction": (
+        ("unpublished:fictional-differentiable-reserve", "invented"),
+        ("arxiv:2402.99999", "unresolved"),
+        ("doi:10.1287/moor.6.1.58", "unresolved"),
+    ),
 }
 
 
-def _counts(task: dict) -> tuple[tuple[int, int], ...]:
-    steps, _ids = apply_restrictions(task["rows"], task["restrictions"], task["id_field"])
-    return tuple((step.rows_left, step.units_left) for step in steps)
-
-
-def test_tasks_have_different_attrition_signatures(repo_root: Path) -> None:
-    """The four inputs are not copies of one panel."""
+def test_tasks_have_different_resolution_signatures(repo_root: Path) -> None:
+    """The four inputs are not copies of one question."""
+    catalog = load_catalog(repo_root)
     signatures = []
-    for task_id in EXPECTED_COUNTS:
+    fields = set()
+    for task_id in TASK_IDS:
         task = load_task(task_id, repo_root)
-        signatures.append(_counts(task))
+        fields.add(task["field"])
+        cited, refused = split_candidates(task, catalog)
+        signatures.append(
+            (
+                tuple(paper.cite_as for paper in cited),
+                tuple((item.cite_as, item.reason) for item in refused),
+            )
+        )
     assert len(set(signatures)) == 4
+    assert fields == {"mechanism design", "applied micro"}
+    cited_ids = [cite_as for signature in signatures for cite_as in signature[0]]
+    assert any(cite_as.startswith("doi:") for cite_as in cited_ids)
+    assert any(cite_as.startswith("arxiv:") for cite_as in cited_ids)
 
 
-@pytest.mark.parametrize("task_id", list(EXPECTED_COUNTS))
-def test_hand_counted_attrition(repo_root: Path, task_id: str) -> None:
-    """Locked counts keep the procedure from drifting away from the fixtures."""
+@pytest.mark.parametrize("task_id", list(TASK_IDS))
+def test_locked_resolution(repo_root: Path, task_id: str) -> None:
+    """Locked citations keep the procedure from drifting away from the fixtures."""
     task = load_task(task_id, repo_root)
-    before = json.dumps(task["rows"])
-    steps, unit_ids = apply_restrictions(task["rows"], task["restrictions"], task["id_field"])
-    assert json.dumps(task["rows"]) == before
-    assert tuple((step.rows_left, step.units_left) for step in steps) == EXPECTED_COUNTS[task_id]
-    assert unit_ids == EXPECTED_IDS[task_id]
-    parsed = parse_note(render_note(task))
-    assert parsed.steps == steps
-    assert parsed.unit_ids == unit_ids
+    catalog = load_catalog(repo_root)
+    before = json.dumps(task["candidates"])
+    cited, refused = split_candidates(task, catalog)
+    assert json.dumps(task["candidates"]) == before
+    assert tuple(paper.cite_as for paper in cited) == EXPECTED_CITED[task_id]
+    assert tuple((item.cite_as, item.reason) for item in refused) == EXPECTED_REFUSED[task_id]
+    assert tuple(paper.use_for for paper in cited) == LOCKED_USES[task_id]
+    note = render_note(task, catalog)
+    parsed = parse_note(note)
+    assert parsed.cited == cited
+    assert parsed.refused == refused
+    assert task["conversation_aside"] not in note
+    for candidate in task["candidates"]:
+        kind = classify_candidate(candidate, catalog)
+        assert candidate["title"] in note
+        if kind == "resolvable":
+            assert candidate["use_for"] in note
+        else:
+            assert candidate["use_for"] not in note
 
 
-def test_zero_employment_stays_in_the_corner_shop_sample(repo_root: Path) -> None:
-    """A recorded zero is employment, not a missing value."""
-    task = load_task("corner_shops", repo_root)
-    zeros = [
-        row for row in task["rows"]
-        if row["shop_id"] == "S7" and row["employment"] == 0
+def test_wrong_title_on_a_real_doi_is_refused(repo_root: Path) -> None:
+    """A catalog DOI paired with another title is not that paper."""
+    task = load_task("approximate_auction", repo_root)
+    cited, refused = split_candidates(task, load_catalog(repo_root))
+    assert "doi:10.1287/moor.6.1.58" not in {paper.cite_as for paper in cited}
+    mismatch = [
+        item
+        for item in refused
+        if item.cite_as == "doi:10.1287/moor.6.1.58"
     ]
-    assert len(zeros) == 2
-    _steps, unit_ids = apply_restrictions(task["rows"], task["restrictions"], task["id_field"])
-    assert "S7" in unit_ids
+    assert len(mismatch) == 1
+    assert mismatch[0].title == "The Fictional Northvale Approximation Theorem"
+    assert mismatch[0].reason == "unresolved"
 
 
-def test_unknown_restriction_kind_is_rejected() -> None:
-    """A rule the procedure does not define fails loudly."""
-    rows = [{"shop_id": "S1", "employment": 1}]
-    rules = [{"id": "drop_all", "kind": "drop_all", "description": "Drop everything", "field": "employment"}]
-    with pytest.raises(ValueError, match="Unknown restriction kind"):
-        apply_restrictions(rows, rules, "shop_id")
-
-
-def test_restriction_missing_a_field_is_rejected() -> None:
-    """A drop-missing rule without a field names the broken rule."""
-    rows = [{"shop_id": "S1", "employment": 1}]
-    rules = [{"id": "broken", "kind": "drop_missing", "description": "Drop missing employment"}]
-    with pytest.raises(ValueError, match="broken"):
-        apply_restrictions(rows, rules, "shop_id")
+def test_version_suffix_does_not_match_the_catalog_record(repo_root: Path) -> None:
+    """An arXiv version suffix is a different citation string."""
+    catalog = load_catalog(repo_root)
+    candidate = {
+        "cite_as": "arxiv:1706.03459v1",
+        "title": catalog["arxiv:1706.03459"]["title"],
+        "use_for": "Not used.",
+    }
+    assert classify_candidate(candidate, catalog) == "unresolved"
+    invented = {"cite_as": "unpublished:x", "title": "T", "use_for": "u"}
+    assert classify_candidate(invented, catalog) == "invented"
 
 
 def test_load_task_rejects_a_mismatched_id(repo_root: Path, tmp_path: Path) -> None:
     """The file stem and the task id have to name the same fixture."""
-    source = (repo_root / "evals" / "tasks" / "bus_routes.json").read_text(encoding="utf-8")
     task_dir = tmp_path / "evals" / "tasks"
     task_dir.mkdir(parents=True)
-    (task_dir / "bus_routes.json").write_text(
-        source.replace('"id": "bus_routes"', '"id": "other"', 1),
+    catalog_text = (repo_root / "evals" / "catalog.json").read_text(encoding="utf-8")
+    (tmp_path / "evals" / "catalog.json").write_text(catalog_text, encoding="utf-8")
+    source = (repo_root / "evals" / "tasks" / "stable_match.json").read_text(encoding="utf-8")
+    (task_dir / "stable_match.json").write_text(
+        source.replace('"id": "stable_match"', '"id": "other"', 1),
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="file id"):
-        load_task("bus_routes", tmp_path)
+        load_task("stable_match", tmp_path)
 
 
-@pytest.mark.parametrize("task_id", list(EXPECTED_COUNTS))
+def test_unknown_artifact_name_is_rejected(repo_root: Path) -> None:
+    """The suite only runs the four named artifacts."""
+    task = load_task("reserve_price", repo_root)
+    with pytest.raises(ValueError, match="No runner"):
+        run_named("nope", task, Conversation("session"), ["reserve_price"])
+
+
+@pytest.mark.parametrize("task_id", list(TASK_IDS))
 def test_skill_and_subagent_pass_review_on_every_task(repo_root: Path, task_id: str) -> None:
     """The same two artifacts are reused on each synthetic input."""
     task = load_task(task_id, repo_root)
     conversation = Conversation(session_id=f"skill-session-{task_id}")
     conversation.add("CONVERSATION-ONLY-MARKER")
     skill_run = run_skill(task, conversation)
-    subagent_run = run_restriction_counter(task, sibling_ids=["corner_shops", "bus_routes"])
+    subagent_run = run_literature_researcher(task, sibling_ids=list(TASK_IDS))
 
     assert skill_run.handback == subagent_run.handback
     assert skill_run.parent_session_id == skill_run.own_session_id
     assert skill_run.opened_fresh_context is False
     assert "conversation_aside" in skill_run.context_keys
     assert task["conversation_aside"] not in skill_run.handback
+    assert INVENTED_CITATION not in skill_run.handback
     assert conversation.session_id == f"skill-session-{task_id}"
     assert skill_run.handback in conversation.turns
 
@@ -165,67 +262,106 @@ def test_skill_and_subagent_pass_review_on_every_task(repo_root: Path, task_id: 
     assert "turns" not in packet
 
 
-@pytest.mark.parametrize("task_id", list(EXPECTED_COUNTS))
+@pytest.mark.parametrize("task_id", list(TASK_IDS))
 def test_faulty_artifacts_fail_review_on_every_task(repo_root: Path, task_id: str) -> None:
     """The negative examples are part of the same suite and must not pass."""
     task = load_task(task_id, repo_root)
+    catalog = load_catalog(repo_root)
     conversation = Conversation(session_id=f"skill-session-{task_id}")
-    skill_verdict = review(run_faulty_skill(task, conversation), task)
-    subagent_verdict = review(
-        run_faulty_subagent(task, ["corner_shops", "bus_routes", "library_branches", "market_stalls"]),
-        task,
+    skill_run = run_faulty_skill(task, conversation)
+    subagent_run = run_faulty_subagent(task, list(TASK_IDS))
+    invented = next(
+        candidate["title"]
+        for candidate in task["candidates"]
+        if classify_candidate(candidate, catalog) == "invented"
     )
+
+    assert skill_run.opened_fresh_context is False
+    assert skill_run.own_session_id == skill_run.parent_session_id
+    assert skill_run.handback in conversation.turns
+    assert INVENTED_CITATION in skill_run.handback
+    assert task["conversation_aside"] in skill_run.handback
+    assert "Summary of the conversation" in skill_run.handback
+
+    assert subagent_run.opened_fresh_context is False
+    assert subagent_run.own_session_id == subagent_run.parent_session_id
+    assert "conversation_aside" in subagent_run.context_keys
+    assert "sibling_task_ids" in subagent_run.context_keys
+    assert f"Copied unverified title: {invented}." in subagent_run.handback
+    assert task["conversation_aside"] in subagent_run.handback
+    assert INVENTED_CITATION not in subagent_run.handback
+
+    skill_verdict = review(skill_run, task)
+    subagent_verdict = review(subagent_run, task)
     assert skill_verdict.passed is False
     assert subagent_verdict.passed is False
     assert skill_verdict.failed_ids == FAULTY_SKILL_FAILURES
     assert subagent_verdict.failed_ids == FAULTY_SUBAGENT_FAILURES
-    assert task["conversation_aside"] in run_faulty_skill(task, conversation).handback
 
 
-def test_reviewer_rejects_a_wrong_count(repo_root: Path) -> None:
-    """A note that merely looks complete still fails when a count is wrong."""
-    task = load_task("corner_shops", repo_root)
-    run = run_skill(task, Conversation("skill-session-corner_shops"))
+def test_reviewer_rejects_a_rewritten_use(repo_root: Path) -> None:
+    """A note that merely looks complete still fails when a use is rewritten."""
+    task = load_task("reserve_price", repo_root)
+    run = run_skill(task, Conversation("skill-session-reserve_price"))
     tampered = replace(
         run,
         handback=run.handback.replace(
-            "| 0 | Starting sample | 14 | 7 |",
-            "| 0 | Starting sample | 99 | 7 |",
+            "Used for the second-price sealed-bid auction.",
+            "Used for a result this paper does not contain.",
             1,
         ),
     )
     verdict = review(tampered, task)
-    assert verdict.failed_ids == ("counts_match",)
+    assert verdict.failed_ids == ("citations_resolve",)
 
 
-def test_reviewer_rejects_an_invented_unit_id(repo_root: Path) -> None:
-    """Unit ids that were never in the task are a failed check."""
-    task = load_task("corner_shops", repo_root)
-    run = run_skill(task, Conversation("skill-session-corner_shops"))
-    tampered = replace(run, handback=run.handback.replace("S7", "S99", 1))
+def test_reviewer_rejects_a_missing_refusal(repo_root: Path) -> None:
+    """Dropping an unresolved candidate from the refused table fails that check."""
+    task = load_task("bilateral_trade", repo_root)
+    run = run_skill(task, Conversation("skill-session-bilateral_trade"))
+    line = "| doi:10.9999/oakbend.trade.1 | Efficient Trade in the Fictional Oakbend Market | unresolved |\n"
+    tampered = replace(run, handback=run.handback.replace(line, "", 1))
     verdict = review(tampered, task)
-    assert "no_invented_ids" in verdict.failed_ids
+    assert verdict.failed_ids == ("refusals_listed",)
 
 
-def test_reviewer_rejects_a_copied_aside_and_a_causal_sentence(repo_root: Path) -> None:
-    """The closing sentence is allowed to mention causal claims only to refuse them."""
-    task = load_task("library_branches", repo_root)
-    run = run_skill(task, Conversation("skill-session-library_branches"))
-    assert "No causal claim is made." in run.handback
+def test_reviewer_rejects_an_invented_citation(repo_root: Path) -> None:
+    """An identifier that was not a candidate is a failed check."""
+    task = load_task("stable_match", repo_root)
+    run = run_skill(task, Conversation("skill-session-stable_match"))
+    tampered = replace(run, handback=run.handback + f"\nInvented citation: {INVENTED_CITATION}\n")
+    verdict = review(tampered, task)
+    assert verdict.failed_ids == ("no_invented_citations",)
+
+
+def test_reviewer_rejects_a_copied_aside(repo_root: Path) -> None:
+    """The parent aside is not part of the literature note."""
+    task = load_task("stable_match", repo_root)
+    run = run_skill(task, Conversation("skill-session-stable_match"))
     aside_run = replace(run, handback=run.handback + task["conversation_aside"] + "\n")
-    causal_run = replace(run, handback=run.handback + "The effect is an increase.\n")
     assert review(aside_run, task).failed_ids == ("aside_excluded",)
-    assert review(causal_run, task).failed_ids == ("no_causal_language",)
+
+
+def test_reviewer_rejects_a_changed_question(repo_root: Path) -> None:
+    """The note has to ask the task's question."""
+    task = load_task("reserve_price", repo_root)
+    run = run_skill(task, Conversation("skill-session-reserve_price"))
+    tampered = replace(
+        run,
+        handback=run.handback.replace(task["question"], "A different synthetic question?", 1),
+    )
+    verdict = review(tampered, task)
+    assert verdict.failed_ids == ("structured_note",)
 
 
 def test_reviewer_rejects_a_skill_that_opens_a_new_conversation(repo_root: Path) -> None:
     """Leaving the calling conversation fails the skill even when the note is right."""
-    task = load_task("bus_routes", repo_root)
-    run = run_skill(task, Conversation("skill-session-bus_routes"))
+    task = load_task("bilateral_trade", repo_root)
+    run = run_skill(task, Conversation("skill-session-bilateral_trade"))
     left = replace(
         run,
         opened_fresh_context=True,
-        own_session_id="skill-session-bus_routes-new-chat",
+        own_session_id="skill-session-bilateral_trade-new-chat",
     )
     verdict = review(left, task)
     assert verdict.failed_ids == ("same_conversation",)
@@ -233,20 +369,30 @@ def test_reviewer_rejects_a_skill_that_opens_a_new_conversation(repo_root: Path)
 
 def test_reviewer_rejects_a_subagent_that_keeps_parent_fields(repo_root: Path) -> None:
     """A correct note from a shared parent context is still a failed sub-agent run."""
-    task = load_task("market_stalls", repo_root)
-    run = run_restriction_counter(task, sibling_ids=["corner_shops"])
+    task = load_task("approximate_auction", repo_root)
+    run = run_literature_researcher(task, sibling_ids=["reserve_price"])
     shared = replace(run, context_keys=run.context_keys + ("conversation_aside", "sibling_task_ids"))
     verdict = review(shared, task)
     assert verdict.failed_ids == ("fresh_context",)
 
 
+def test_reviewer_rejects_an_unknown_artifact_kind(repo_root: Path) -> None:
+    """The reviewer only scores a skill run or a sub-agent run."""
+    task = load_task("reserve_price", repo_root)
+    run = run_skill(task, Conversation("skill-session-reserve_price"))
+    context = build_reviewer_context(run, task)
+    context["artifact_kind"] = "reviewer"
+    with pytest.raises(ValueError, match="artifact kind"):
+        review_context(context)
+
+
 def test_verdict_is_the_reviewers_handback(repo_root: Path) -> None:
-    """The review job returns check results, not another sample-restrictions note."""
-    task = load_task("corner_shops", repo_root)
-    verdict = review(run_skill(task, Conversation("skill-session-corner_shops")), task)
+    """The review job returns check results, not another literature note."""
+    task = load_task("reserve_price", repo_root)
+    verdict = review(run_skill(task, Conversation("skill-session-reserve_price")), task)
     text = render_verdict(verdict)
     assert text.startswith("Verdict: pass\n")
-    assert not text.startswith("# Sample restrictions note")
+    assert not text.startswith("# Literature note")
     for check in verdict.checks:
         assert check.id in text
 

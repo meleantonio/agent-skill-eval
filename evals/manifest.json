@@ -1,36 +1,36 @@
 {
   "tasks": [
-    "corner_shops",
-    "bus_routes",
-    "library_branches",
-    "market_stalls"
+    "reserve_price",
+    "bilateral_trade",
+    "stable_match",
+    "approximate_auction"
   ],
   "artifacts": [
     {
-      "name": "sample-restrictions-note",
+      "name": "literature-note",
       "kind": "skill",
-      "path": "skills/sample-restrictions-note/SKILL.md",
+      "path": "skills/literature-note/SKILL.md",
       "role": "positive",
       "marker": "same conversation"
     },
     {
-      "name": "restriction-counter",
+      "name": "literature-researcher",
       "kind": "subagent",
-      "path": "agents/restriction-counter.md",
+      "path": "agents/literature-researcher.md",
       "role": "positive",
       "marker": "not the definition"
     },
     {
-      "name": "conversation-summarizer",
+      "name": "invented-citation-summarizer",
       "kind": "skill",
-      "path": "negative-examples/skills/conversation-summarizer/SKILL.md",
+      "path": "negative-examples/skills/invented-citation-summarizer/SKILL.md",
       "role": "negative",
       "marker": "NEGATIVE EXAMPLE"
     },
     {
-      "name": "parent-context-summarizer",
+      "name": "unverified-title-copier",
       "kind": "subagent",
-      "path": "negative-examples/agents/parent-context-summarizer.md",
+      "path": "negative-examples/agents/unverified-title-copier.md",
       "role": "negative",
       "marker": "NEGATIVE EXAMPLE"
     },

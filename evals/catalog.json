@@ -1,0 +1,76 @@
+{
+  "papers": [
+    {
+      "id": "vickrey-1961",
+      "identifier_type": "doi",
+      "identifier": "10.1111/j.1540-6261.1961.tb02789.x",
+      "title": "Counterspeculation, Auctions, and Competitive Sealed Tenders",
+      "authors": "William Vickrey",
+      "year": 1961,
+      "resolved_via": "crossref"
+    },
+    {
+      "id": "gale-shapley-1962",
+      "identifier_type": "doi",
+      "identifier": "10.1080/00029890.1962.11989827",
+      "title": "College Admissions and the Stability of Marriage",
+      "authors": "D. Gale and L. S. Shapley",
+      "year": 1962,
+      "resolved_via": "crossref"
+    },
+    {
+      "id": "myerson-1981",
+      "identifier_type": "doi",
+      "identifier": "10.1287/moor.6.1.58",
+      "title": "Optimal Auction Design",
+      "authors": "Roger B. Myerson",
+      "year": 1981,
+      "resolved_via": "crossref"
+    },
+    {
+      "id": "chatterjee-samuelson-1983",
+      "identifier_type": "doi",
+      "identifier": "10.1287/opre.31.5.835",
+      "title": "Bargaining under Incomplete Information",
+      "authors": "Kalyan Chatterjee and William Samuelson",
+      "year": 1983,
+      "resolved_via": "crossref"
+    },
+    {
+      "id": "myerson-satterthwaite-1983",
+      "identifier_type": "doi",
+      "identifier": "10.1016/0022-0531(83)90048-0",
+      "title": "Efficient Mechanisms for Bilateral Trading",
+      "authors": "Roger B. Myerson and Mark A. Satterthwaite",
+      "year": 1983,
+      "resolved_via": "crossref"
+    },
+    {
+      "id": "roth-1984",
+      "identifier_type": "doi",
+      "identifier": "10.1086/261272",
+      "title": "The Evolution of the Labor Market for Medical Interns and Residents: A Case Study in Game Theory",
+      "authors": "Alvin E. Roth",
+      "year": 1984,
+      "resolved_via": "crossref"
+    },
+    {
+      "id": "morgenstern-roughgarden-2015",
+      "identifier_type": "arxiv",
+      "identifier": "1506.03684",
+      "title": "The Pseudo-Dimension of Near-Optimal Auctions",
+      "authors": "Jamie Morgenstern and Tim Roughgarden",
+      "year": 2015,
+      "resolved_via": "arxiv"
+    },
+    {
+      "id": "duetting-et-al-2017",
+      "identifier_type": "arxiv",
+      "identifier": "1706.03459",
+      "title": "Optimal Auctions through Deep Learning: Advances in Differentiable Economics",
+      "authors": "Paul Dütting, Zhe Feng, Harikrishna Narasimhan, David C. Parkes, and Sai Srivatsa Ravindranath",
+      "year": 2017,
+      "resolved_via": "arxiv"
+    }
+  ]
+}

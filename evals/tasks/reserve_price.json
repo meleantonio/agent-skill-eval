@@ -1,0 +1,29 @@
+{
+  "id": "reserve_price",
+  "title": "Synthetic reserve-price question",
+  "question": "A synthetic seller offers one object to one bidder whose value is private. Which papers should the note use for the revenue-optimal mechanism and for the second-price sealed-bid auction?",
+  "field": "mechanism design",
+  "conversation_aside": "PARENT-ASIDE-reserve_price: the parent guessed that a reserve of 12 raises revenue.",
+  "candidates": [
+    {
+      "cite_as": "doi:10.1287/moor.6.1.58",
+      "title": "Optimal Auction Design",
+      "use_for": "Used for the revenue-optimal auction when the bidder's value is private."
+    },
+    {
+      "cite_as": "doi:10.1111/j.1540-6261.1961.tb02789.x",
+      "title": "Counterspeculation, Auctions, and Competitive Sealed Tenders",
+      "use_for": "Used for the second-price sealed-bid auction."
+    },
+    {
+      "cite_as": "unpublished:northvale-reserve-rule",
+      "title": "The Northvale Reserve Rule",
+      "use_for": "Hope this rule justifies a reserve of 12."
+    },
+    {
+      "cite_as": "arxiv:2401.99999",
+      "title": "Unverified Notes on a Reserve of Twelve",
+      "use_for": "Hope these notes count as a reserve-price result."
+    }
+  ]
+}

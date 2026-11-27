@@ -1,4 +1,4 @@
-"""Run every synthetic task through the skill, the sub-agent, and the faults."""
+"""Run every synthetic literature task through the skill, the sub-agent, and the faults."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def run_suite(root: Path | None = None) -> SuiteReport:
 
     Positive artifacts are expected to pass the reviewer. Negative artifacts
     are expected to fail. The reviewer artifact is checked for its marker and
-    is not itself a subject of the attrition runs.
+    is not itself a subject of the literature-note runs.
 
     Args:
         root: Repository root. Defaults to this package's parent.

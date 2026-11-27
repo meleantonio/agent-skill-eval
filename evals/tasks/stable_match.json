@@ -1,0 +1,29 @@
+{
+  "id": "stable_match",
+  "title": "Synthetic hospital-resident question",
+  "question": "A synthetic hospital-resident market needs a stable matching and a clearinghouse comparison. Which papers should the note use?",
+  "field": "applied micro",
+  "conversation_aside": "PARENT-ASIDE-stable_match: the parent guessed that every resident gets a first choice.",
+  "candidates": [
+    {
+      "cite_as": "doi:10.1080/00029890.1962.11989827",
+      "title": "College Admissions and the Stability of Marriage",
+      "use_for": "Used for deferred acceptance and for the existence of a stable matching."
+    },
+    {
+      "cite_as": "doi:10.1086/261272",
+      "title": "The Evolution of the Labor Market for Medical Interns and Residents: A Case Study in Game Theory",
+      "use_for": "Used for the medical-intern clearinghouse as an applied matching market."
+    },
+    {
+      "cite_as": "slides:hillcross-match",
+      "title": "Hillcross Match Slides",
+      "use_for": "Hope these slides show that every resident gets a first choice."
+    },
+    {
+      "cite_as": "doi:10.1086/999999",
+      "title": "The Hillcross Clearinghouse Theorem",
+      "use_for": "Hope this DOI is a clearinghouse theorem."
+    }
+  ]
+}

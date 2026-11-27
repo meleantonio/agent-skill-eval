@@ -1,0 +1,34 @@
+{
+  "id": "approximate_auction",
+  "title": "Synthetic approximate-auction question",
+  "question": "A synthetic designer wants a computational approximation of a revenue-optimal auction. Which papers should the note use for a neural-network approximation and for a pseudo-dimension bound on near-optimal auctions?",
+  "field": "mechanism design",
+  "conversation_aside": "PARENT-ASIDE-approximate_auction: the parent guessed that a neural net finds the exact optimum on every draw.",
+  "candidates": [
+    {
+      "cite_as": "arxiv:1706.03459",
+      "title": "Optimal Auctions through Deep Learning: Advances in Differentiable Economics",
+      "use_for": "Used for a neural-network method that approximates an optimal auction."
+    },
+    {
+      "cite_as": "arxiv:1506.03684",
+      "title": "The Pseudo-Dimension of Near-Optimal Auctions",
+      "use_for": "Used for a pseudo-dimension bound on a class of near-optimal auctions."
+    },
+    {
+      "cite_as": "unpublished:fictional-differentiable-reserve",
+      "title": "A Fictional Differentiable Reserve",
+      "use_for": "Hope this reserve is a differentiable optimum."
+    },
+    {
+      "cite_as": "arxiv:2402.99999",
+      "title": "Unverified Clock-Auction Code",
+      "use_for": "Hope this code is a clock auction."
+    },
+    {
+      "cite_as": "doi:10.1287/moor.6.1.58",
+      "title": "The Fictional Northvale Approximation Theorem",
+      "use_for": "Hope this title belongs to the optimal-auction DOI."
+    }
+  ]
+}

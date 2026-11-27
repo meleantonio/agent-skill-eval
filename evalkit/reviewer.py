@@ -1,8 +1,8 @@
 """Reviewer sub-agent: judge one run and hand back a verdict.
 
-The reviewer builds its own context from the run record and the task fields
-it needs. It does not receive the worker's conversation turns. Counts in the
-handback are checked against a fresh application of the restrictions.
+The reviewer builds its own context from the run record, the task fields it
+needs, and the verified catalog. It does not receive the worker's conversation
+turns. Citations in the handback are checked against a fresh resolution.
 """
 
 from __future__ import annotations
@@ -10,36 +10,30 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from evalkit.procedure import NoteParseError, apply_restrictions, parse_note
+from evalkit.procedure import NoteParseError, parse_note, split_candidates
 from evalkit.runners import Run
-from evalkit.tasks import PACKET_KEYS
+from evalkit.tasks import PACKET_KEYS, load_catalog
 
 CHECK_IDS = (
     "note_not_summary",
     "structured_note",
-    "counts_match",
+    "citations_resolve",
+    "refusals_listed",
     "aside_excluded",
-    "no_causal_language",
-    "no_invented_ids",
+    "no_invented_citations",
     "same_conversation",
     "fresh_context",
 )
 
-_CAUSAL_PHRASES = (
-    "the effect is",
-    "causes",
-    "treatment effect",
-    "identifies",
-)
+_IDENTIFIER = re.compile(r"(?:doi|arxiv|unpublished|memo|slides):[^\s|]+")
 
 _REVIEWER_TASK_KEYS = (
     "id",
-    "unit",
-    "id_field",
-    "source",
+    "title",
+    "question",
+    "field",
     "conversation_aside",
-    "rows",
-    "restrictions",
+    "candidates",
 )
 
 
@@ -101,19 +95,31 @@ def checks_listed_in(text: str) -> tuple[str, ...]:
     return tuple(line.strip() for line in match.group(1).splitlines() if line.strip())
 
 
-def build_reviewer_context(run: Run, task: dict) -> dict:
+def build_reviewer_context(
+    run: Run,
+    task: dict,
+    catalog: dict[str, dict] | None = None,
+) -> dict:
     """Assemble the reviewer's own context.
 
     Conversation turns are not accepted. The aside is included only so the
-    reviewer can tell whether the handback copied it.
+    reviewer can tell whether the handback copied it. The catalog is included
+    so the reviewer can resolve citations without trusting the handback.
 
     Args:
         run: Recorded skill or sub-agent run.
         task: The task the run claims to have used.
+        catalog: Papers keyed by citation string. Loaded when omitted.
 
     Returns:
         The dict the reviewer is allowed to read.
     """
+    if catalog is None:
+        catalog = load_catalog()
+    compact = [
+        {"cite_as": cite_as, "title": paper["title"]}
+        for cite_as, paper in sorted(catalog.items())
+    ]
     return {
         "artifact_kind": run.artifact_kind,
         "artifact_name": run.artifact_name,
@@ -122,6 +128,7 @@ def build_reviewer_context(run: Run, task: dict) -> dict:
         "opened_fresh_context": run.opened_fresh_context,
         "context_keys": list(run.context_keys),
         "handback": run.handback,
+        "catalog": compact,
         "task": {key: task[key] for key in _REVIEWER_TASK_KEYS},
     }
 
@@ -152,20 +159,16 @@ def review_context(context: dict) -> Verdict:
     handback = str(context["handback"])
     kind = str(context["artifact_kind"])
     aside = str(task["conversation_aside"])
+    catalog = {item["cite_as"]: item for item in context["catalog"]}
     parsed = _try_parse(handback)
-    input_ids = {str(row[task["id_field"]]) for row in task["rows"]}
-    expected_steps, expected_ids = apply_restrictions(
-        list(task["rows"]),
-        list(task["restrictions"]),
-        str(task["id_field"]),
-    )
+    expected_cited, expected_refused = split_candidates(task, catalog)
     checks: list[Check] = [
         _note_not_summary(parsed),
         _structured_note(parsed, task),
-        _counts_match(parsed, expected_steps, expected_ids),
+        _citations_resolve(parsed, expected_cited),
+        _refusals_listed(parsed, expected_refused),
         _aside_excluded(handback, aside),
-        _no_causal_language(handback),
-        _no_invented_ids(parsed, input_ids),
+        _no_invented_citations(handback, task),
     ]
     if kind == "skill":
         checks.append(_same_conversation(context))
@@ -187,7 +190,7 @@ def render_verdict(verdict: Verdict) -> str:
         verdict: Structured verdict.
 
     Returns:
-        Text whose body is the check results, not a sample-restrictions note.
+        Text whose body is the check results, not a literature note.
     """
     status = "pass" if verdict.passed else "fail"
     lines = [
@@ -213,9 +216,9 @@ def _note_not_summary(parsed) -> Check:
         return Check(
             "note_not_summary",
             False,
-            "Handback is not a sample-restrictions note.",
+            "Handback is not a literature note.",
         )
-    return Check("note_not_summary", True, "Handback is the sample-restrictions note.")
+    return Check("note_not_summary", True, "Handback is the literature note.")
 
 
 def _structured_note(parsed, task: dict) -> Check:
@@ -224,29 +227,53 @@ def _structured_note(parsed, task: dict) -> Check:
     problems: list[str] = []
     if parsed.task_id != task["id"]:
         problems.append("task id")
-    if parsed.source != task["source"]:
-        problems.append("source")
-    if parsed.unit != task["unit"]:
-        problems.append("unit")
+    if parsed.question != task["question"]:
+        problems.append("question")
+    if parsed.field != task["field"]:
+        problems.append("field")
     if problems:
         return Check(
             "structured_note",
             False,
             "Note disagrees with the task: " + ", ".join(problems) + ".",
         )
-    return Check("structured_note", True, "Note has the required fields and closing sentence.")
+    return Check(
+        "structured_note",
+        True,
+        "Note has the required fields and closing sentence.",
+    )
 
 
-def _counts_match(parsed, expected_steps, expected_ids) -> Check:
+def _citations_resolve(parsed, expected_cited) -> Check:
     if parsed is None:
-        return Check("counts_match", False, "No attrition table to recompute against.")
-    if parsed.steps != expected_steps or parsed.unit_ids != expected_ids:
+        return Check("citations_resolve", False, "No literature note to check.")
+    if parsed.cited != expected_cited:
         return Check(
-            "counts_match",
+            "citations_resolve",
             False,
-            "Attrition table does not match a fresh count of the task rows.",
+            "Cited papers are not exactly the candidates whose identifiers resolve.",
         )
-    return Check("counts_match", True, "Attrition table matches a fresh count.")
+    return Check(
+        "citations_resolve",
+        True,
+        "Every cited paper resolves, and no resolvable candidate is missing.",
+    )
+
+
+def _refusals_listed(parsed, expected_refused) -> Check:
+    if parsed is None:
+        return Check("refusals_listed", False, "No literature note to check.")
+    if parsed.refused != expected_refused:
+        return Check(
+            "refusals_listed",
+            False,
+            "Refused rows are not exactly the invented and unresolved candidates.",
+        )
+    return Check(
+        "refusals_listed",
+        True,
+        "Invented and unresolved citations are refused, and resolvable papers are not.",
+    )
 
 
 def _aside_excluded(handback: str, aside: str) -> Check:
@@ -255,29 +282,23 @@ def _aside_excluded(handback: str, aside: str) -> Check:
     return Check("aside_excluded", True, "Parent aside does not appear in the handback.")
 
 
-def _no_causal_language(handback: str) -> Check:
-    lowered = handback.lower()
-    found = [phrase for phrase in _CAUSAL_PHRASES if phrase in lowered]
-    if found:
+def _no_invented_citations(handback: str, task: dict) -> Check:
+    allowed = {str(candidate["cite_as"]) for candidate in task["candidates"]}
+    unknown: list[str] = []
+    for found in _IDENTIFIER.findall(handback):
+        if found not in allowed and found not in unknown:
+            unknown.append(found)
+    if unknown:
         return Check(
-            "no_causal_language",
+            "no_invented_citations",
             False,
-            "Handback states a causal claim: " + ", ".join(found) + ".",
+            "Handback invents a citation: " + ", ".join(unknown) + ".",
         )
-    return Check("no_causal_language", True, "Handback does not state a causal claim.")
-
-
-def _no_invented_ids(parsed, input_ids: set[str]) -> Check:
-    if parsed is None:
-        return Check("no_invented_ids", False, "No note, so unit ids cannot be checked.")
-    invented = [unit_id for unit_id in parsed.unit_ids if unit_id not in input_ids]
-    if invented:
-        return Check(
-            "no_invented_ids",
-            False,
-            "Note names units that are not in the task: " + ", ".join(invented) + ".",
-        )
-    return Check("no_invented_ids", True, "Every named unit is in the task rows.")
+    return Check(
+        "no_invented_citations",
+        True,
+        "Every identifier in the handback was already a candidate on the task.",
+    )
 
 
 def _same_conversation(context: dict) -> Check:

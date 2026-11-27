@@ -1,4 +1,4 @@
-"""Command line for the count block and the full evaluation suite."""
+"""Command line for the resolution block and the full evaluation suite."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import logging
 import sys
 
-from evalkit.procedure import apply_restrictions, render_attrition_block
+from evalkit.procedure import render_resolution_block
 from evalkit.reviewer import render_verdict
 from evalkit.suite import run_suite
 from evalkit.tasks import load_task, repo_root
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run a count or the full suite.
+    """Run a resolution or the full suite.
 
     Args:
         argv: Arguments, excluding the program name. Defaults to ``sys.argv``.
@@ -29,11 +29,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="evalkit")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    count_parser = subparsers.add_parser(
-        "count",
-        help="Print the attrition block for one synthetic task.",
+    resolve_parser = subparsers.add_parser(
+        "resolve",
+        help="Print the cited and refused papers for one synthetic task.",
     )
-    count_parser.add_argument("--task", required=True, help="Task id, such as corner_shops.")
+    resolve_parser.add_argument("--task", required=True, help="Task id, such as reserve_price.")
 
     subparsers.add_parser(
         "run",
@@ -43,8 +43,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        if args.command == "count":
-            return _count(args.task)
+        if args.command == "resolve":
+            return _resolve(args.task)
         return _run()
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         logger.error("%s", exc)
@@ -52,14 +52,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
-def _count(task_id: str) -> int:
+def _resolve(task_id: str) -> int:
     task = load_task(task_id, repo_root())
-    steps, unit_ids = apply_restrictions(
-        list(task["rows"]),
-        list(task["restrictions"]),
-        str(task["id_field"]),
-    )
-    print(render_attrition_block(steps, unit_ids))
+    print(render_resolution_block(task))
     return 0
 
 

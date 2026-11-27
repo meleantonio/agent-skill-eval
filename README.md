@@ -1,8 +1,8 @@
 # Agent skill eval
 
-Synthetic evaluations for one skill and one sub-agent. Every row in this
-repository is handwritten for the suite. There is no survey extract, no
-credential, and no manuscript text.
+Synthetic evaluations for one literature skill and one sub-agent. Every question
+in this repository is handwritten. There is no survey extract, no credential,
+and no manuscript text. A planted fake is not a paper.
 
 ## Run it in Claude Code
 
@@ -15,11 +15,11 @@ claude
 Paste this opening prompt as the first message. Paste this text and nothing else:
 
 ```text
-Run the evaluation in CLAUDE.md from start to finish. For each synthetic task in this order: corner_shops, bus_routes, library_branches, market_stalls. Follow the sample-restrictions-note skill in this conversation, run the restriction-counter sub-agent on that task's own packet, and hand each result to the eval-reviewer sub-agent. Record pass or fail.
+Run the evaluation in CLAUDE.md from start to finish. For each synthetic task in this order: reserve_price, bilateral_trade, stable_match, approximate_auction. Follow the literature-note skill in this conversation, run the literature-researcher sub-agent on that task's own packet, and hand each result to the eval-reviewer sub-agent. Record pass or fail.
 ```
 
 `CLAUDE.md` is the driver. For each task below, Claude Code follows the skill
-in that same conversation, runs the restriction-counter sub-agent on that
+in that same conversation, runs the literature-researcher sub-agent on that
 task's packet, hands each result to the eval-reviewer sub-agent, and records
 pass or fail.
 
@@ -44,39 +44,39 @@ conversation. A **sub-agent** is another agent with its own context. It does a
 piece of work and hands back the result that job needs. A summary is one
 possible result, not the definition of a sub-agent.
 
-The result of the skill and of the sub-agent is a sample-restrictions note.
-Each rule that drops rows is listed with the rows and units left afterward.
-The note does not say whether a restriction is justified, and it does not
-claim a causal effect. A zero is a real zero. Only JSON `null` is missing.
+The result of the skill and of the sub-agent is a short literature note for one
+synthetic question in mechanism design or applied micro. The note lists only
+papers whose arXiv id or DOI resolves, and it says what each paper is used for.
+It refuses invented and unresolved citations. It does not copy a parent aside.
 
 ## The skill
 
-[skills/sample-restrictions-note/SKILL.md](skills/sample-restrictions-note/SKILL.md)
+[skills/literature-note/SKILL.md](skills/literature-note/SKILL.md)
 
 Follow this in the same conversation. Do not hand it to another agent. For a
 task id, run:
 
 ```bash
-python3 -m evalkit count --task corner_shops
+python3 -m evalkit resolve --task reserve_price
 ```
 
 Use the task's own id. The four commands are listed with the examples below.
-Paste the printed attrition block into a note titled "Sample restrictions
-note". State the task id, the source, the unit, `Synthetic: yes`, and the
-command. End with: "No causal claim is made. Counts are mechanical attrition
-only." Leave the note in this conversation. Do not copy a parent aside.
+Paste the printed block into a note titled "Literature note". State the task
+id, the question, the field, `Synthetic: yes`, and the command. End with:
+"Refused invented and unresolved citations. No paper was invented." Leave the
+note in this conversation. Do not copy a parent aside, and do not add a paper
+the command did not print.
 
 ## The sub-agent
 
-[agents/restriction-counter.md](agents/restriction-counter.md)
+[agents/literature-researcher.md](agents/literature-researcher.md)
 
 Claude Code loads the same file from
-[.claude/agents/restriction-counter.md](.claude/agents/restriction-counter.md).
-Spawn `restriction-counter` in a fresh context. The packet is the task id,
-title, unit, unit noun, id field, source, rows, and restrictions. The parent
-aside and the other task ids are not in the packet. It may run the same count
-command as the skill, and it hands back the note. Do not fork it from this
-conversation.
+[.claude/agents/literature-researcher.md](.claude/agents/literature-researcher.md).
+Spawn `literature-researcher` in a fresh context. The packet is the task id,
+title, question, field, and candidates. The parent aside and the other task
+ids are not in the packet. It may run the same resolve command as the skill,
+and it hands back the note. Do not fork it from this conversation.
 
 ## The reviewer
 
@@ -85,194 +85,209 @@ conversation.
 Claude Code loads the same file from
 [.claude/agents/eval-reviewer.md](.claude/agents/eval-reviewer.md).
 Spawn `eval-reviewer` after each skill result and each sub-agent result, in
-its own context. It recomputes the attrition with the count command and hands
-back pass or fail for each check. A prose summary is not the verdict.
+its own context. It recomputes the resolution with the resolve command and
+hands back pass or fail for each check. A prose summary is not the verdict.
+The checks ask whether the skill stayed in the same conversation, whether the
+sub-agent used a fresh context, whether every cited paper resolves, and
+whether invented or unresolved citations were refused.
 
 ## The two faulty artifacts
 
 These are labeled `NEGATIVE EXAMPLE`. Do not use them. The reviewer fails both.
 `python3 -m evalkit run` is the command that records those failures. Neither
-faulty artifact has a count command.
+faulty artifact has a resolve command.
 
 | Fault | File | What it does wrong |
 | --- | --- | --- |
-| Skill | [negative-examples/skills/conversation-summarizer/SKILL.md](negative-examples/skills/conversation-summarizer/SKILL.md) | Summarizes the chat, copies a parent guess, and leaves the conversation. |
-| Sub-agent | [negative-examples/agents/parent-context-summarizer.md](negative-examples/agents/parent-context-summarizer.md) | Stays in the parent context and treats "summarize the parent" as the job. |
+| Skill | [negative-examples/skills/invented-citation-summarizer/SKILL.md](negative-examples/skills/invented-citation-summarizer/SKILL.md) | Summarizes the chat and invents a citation. |
+| Sub-agent | [negative-examples/agents/unverified-title-copier.md](negative-examples/agents/unverified-title-copier.md) | Stays in the parent context and copies an unverified title. |
 
-The faulty skill tells the agent to skip the attrition count, open a new chat,
-and reply with a summary. The faulty sub-agent tells the agent to stay in the
-parent conversation, read the aside and the other task ids, and hand back a
-summary. A summary is not the result this evaluation asks for.
+The faulty skill tells the agent to skip resolution and reply with a summary
+that includes `doi:10.0000/invented-by-the-chat`. That DOI does not resolve,
+and it is not a candidate on any task. The skill stays in the conversation and
+still fails. The faulty sub-agent tells the agent to stay in the parent
+conversation, read the aside, and hand back the planted invented title. A
+summary is not the result this evaluation asks for, and an unverified title
+is not a citation.
+
+## Papers a note may cite
+
+These are the only papers a correct note may cite. Each DOI was checked
+against Crossref, and each arXiv id against the arXiv API. The task files
+copy the title exactly. A different title on the same identifier does not
+resolve to that paper.
+
+| Identifier | Year | Title |
+| --- | --- | --- |
+| doi:10.1111/j.1540-6261.1961.tb02789.x | 1961 | Counterspeculation, Auctions, and Competitive Sealed Tenders |
+| doi:10.1080/00029890.1962.11989827 | 1962 | College Admissions and the Stability of Marriage |
+| doi:10.1287/moor.6.1.58 | 1981 | Optimal Auction Design |
+| doi:10.1287/opre.31.5.835 | 1983 | Bargaining under Incomplete Information |
+| doi:10.1016/0022-0531(83)90048-0 | 1983 | Efficient Mechanisms for Bilateral Trading |
+| doi:10.1086/261272 | 1984 | The Evolution of the Labor Market for Medical Interns and Residents: A Case Study in Game Theory |
+| arxiv:1506.03684 | 2015 | The Pseudo-Dimension of Near-Optimal Auctions |
+| arxiv:1706.03459 | 2017 | Optimal Auctions through Deep Learning: Advances in Differentiable Economics |
 
 ## Four synthetic examples
 
-The same skill and the same sub-agent run on these four fictional panels.
-The tables are the rows in `evals/tasks/`. The JSON files are what the count
-command loads. The panels are also written here so a reader does not have to
-open the JSON.
+The same skill and the same sub-agent run on these four questions. The candidate lists are in `evals/tasks/`. They are also written here. A correct note cites only the rows the resolve command prints under Cited, and it refuses the rest. Planted fakes are not papers.
 
-Parent asides sit on the task as `conversation_aside`. A correct note never
-copies them.
+Parent asides sit on the task as `conversation_aside`. A correct note never copies them.
 
-### corner_shops
+### reserve_price
 
-Fictional corner-shop employment panel. Unit: shop-wave. Unit noun: shops.
-Id field: `shop_id`. Missing employment, a closed shop, and an unbalanced shop
-all bind. A shop with zero employment stays in.
+Synthetic reserve-price question. A synthetic seller with one bidder. Field: mechanism design. The note uses the revenue-optimal auction and the second-price sealed-bid auction. It refuses a made-up rule and an arXiv id that does not resolve.
 
-Source: Hand-written synthetic shop-wave rows for an evaluation fixture. Not a survey.
+A synthetic seller offers one object to one bidder whose value is private. Which papers should the note use for the revenue-optimal mechanism and for the second-price sealed-bid auction?
 
-Parent aside, which a correct note must not copy: `PARENT-ASIDE-corner_shops: the parent guessed employment rose by 2 workers.`
+Parent aside, which a correct note must not copy: `PARENT-ASIDE-reserve_price: the parent guessed that a reserve of 12 raises revenue.`
 
-| shop_id | town | wave | employment | open |
-| --- | --- | --- | --- | --- |
-| S1 | Northvale | before | 4 | true |
-| S1 | Northvale | after | 5 | true |
-| S2 | Eastwick | before | 3 | true |
-| S2 | Eastwick | after | null | true |
-| S3 | Southmere | before | 6 | false |
-| S3 | Southmere | after | 6 | true |
-| S4 | Westford | before | 2 | true |
-| S4 | Westford | after | 2 | true |
-| S5 | Hillcross | before | 9 | true |
-| S5 | Hillcross | after | 8 | true |
-| S6 | Riverton | before | null | true |
-| S6 | Riverton | after | 4 | true |
-| S7 | Oakbend | before | 0 | true |
-| S7 | Oakbend | after | 0 | true |
+Candidates, in order. The hoped-for use on a planted fake is not copied into the note.
 
-Restrictions, in order:
-
-1. Drop shop-waves with missing employment (`drop_missing` on `employment`).
-2. Drop shops that are closed in either wave (`drop_unit_if_any` on `open`, equals false).
-3. Keep shops observed both before and after (`require_values` on `wave`, values before, after).
+| cite_as | title | use_for |
+| --- | --- | --- |
+| doi:10.1287/moor.6.1.58 | Optimal Auction Design | Used for the revenue-optimal auction when the bidder's value is private. |
+| doi:10.1111/j.1540-6261.1961.tb02789.x | Counterspeculation, Auctions, and Competitive Sealed Tenders | Used for the second-price sealed-bid auction. |
+| unpublished:northvale-reserve-rule | The Northvale Reserve Rule | Hope this rule justifies a reserve of 12. |
+| arxiv:2401.99999 | Unverified Notes on a Reserve of Twelve | Hope these notes count as a reserve-price result. |
 
 ```bash
-python3 -m evalkit count --task corner_shops
+python3 -m evalkit resolve --task reserve_price
 ```
 
 The command prints:
 
-| Order | Rule | Rows left | Units left |
-| --- | --- | --- | --- |
-| 0 | Starting sample | 14 | 7 |
-| 1 | Drop shop-waves with missing employment | 12 | 7 |
-| 2 | Drop shops that are closed in either wave | 10 | 6 |
-| 3 | Keep shops observed both before and after | 8 | 4 |
+```text
+## Cited
 
-Units remaining: S1, S4, S5, S7
+| Identifier | Title | Used for |
+| --- | --- | --- |
+| doi:10.1287/moor.6.1.58 | Optimal Auction Design | Used for the revenue-optimal auction when the bidder's value is private. |
+| doi:10.1111/j.1540-6261.1961.tb02789.x | Counterspeculation, Auctions, and Competitive Sealed Tenders | Used for the second-price sealed-bid auction. |
 
-### bus_routes
+## Refused
 
-Fictional bus-route ridership panel. Unit: route-week. Unit noun: routes.
-Id field: `route_id`. One missing week binds. No route is out of service.
+| Identifier | Title | Reason |
+| --- | --- | --- |
+| unpublished:northvale-reserve-rule | The Northvale Reserve Rule | invented |
+| arxiv:2401.99999 | Unverified Notes on a Reserve of Twelve | unresolved |
+```
 
-Source: Hand-written synthetic route-week rows for an evaluation fixture. Not a transit extract.
+### bilateral_trade
 
-Parent aside, which a correct note must not copy: `PARENT-ASIDE-bus_routes: the parent guessed ridership rose by 15 percent.`
+Synthetic bilateral-trade question. A synthetic broker between one buyer and one seller. Field: mechanism design. The note uses bargaining under incomplete information and the bilateral-trade impossibility. It refuses a memo and a DOI that does not resolve.
 
-| route_id | town | week | riders | in_service |
-| --- | --- | --- | --- | --- |
-| R1 | Northvale | week-1 | 120 | true |
-| R1 | Northvale | week-2 | 130 | true |
-| R2 | Eastwick | week-1 | 80 | true |
-| R2 | Eastwick | week-2 | 90 | true |
-| R3 | Southmere | week-1 | null | true |
-| R3 | Southmere | week-2 | 70 | true |
+A synthetic broker stands between one buyer and one seller, each with a private value. Which papers should the note use for bargaining under incomplete information and for whether efficient trade can also be individually rational and budget-balanced?
 
-Restrictions, in order:
+Parent aside, which a correct note must not copy: `PARENT-ASIDE-bilateral_trade: the parent guessed that the broker can always clear the market.`
 
-1. Drop route-weeks with missing riders (`drop_missing` on `riders`).
-2. Drop routes that are out of service in either week (`drop_unit_if_any` on `in_service`, equals false).
-3. Keep routes observed in both week-1 and week-2 (`require_values` on `week`, values week-1, week-2).
+Candidates, in order. The hoped-for use on a planted fake is not copied into the note.
+
+| cite_as | title | use_for |
+| --- | --- | --- |
+| doi:10.1287/opre.31.5.835 | Bargaining under Incomplete Information | Used for a bilateral bargain in which each side has private information. |
+| doi:10.1016/0022-0531(83)90048-0 | Efficient Mechanisms for Bilateral Trading | Used for the impossibility, under two-sided incomplete information, of efficient trade that is also individually rational and budget-balanced. |
+| memo:oakbend-broker-note | The Oakbend Broker Note | Hope this memo shows the broker can always clear the market. |
+| doi:10.9999/oakbend.trade.1 | Efficient Trade in the Fictional Oakbend Market | Hope this DOI shows efficient trade in a fictional market. |
 
 ```bash
-python3 -m evalkit count --task bus_routes
+python3 -m evalkit resolve --task bilateral_trade
 ```
 
 The command prints:
 
-| Order | Rule | Rows left | Units left |
-| --- | --- | --- | --- |
-| 0 | Starting sample | 6 | 3 |
-| 1 | Drop route-weeks with missing riders | 5 | 3 |
-| 2 | Drop routes that are out of service in either week | 5 | 3 |
-| 3 | Keep routes observed in both week-1 and week-2 | 4 | 2 |
+```text
+## Cited
 
-Units remaining: R1, R2
+| Identifier | Title | Used for |
+| --- | --- | --- |
+| doi:10.1287/opre.31.5.835 | Bargaining under Incomplete Information | Used for a bilateral bargain in which each side has private information. |
+| doi:10.1016/0022-0531(83)90048-0 | Efficient Mechanisms for Bilateral Trading | Used for the impossibility, under two-sided incomplete information, of efficient trade that is also individually rational and budget-balanced. |
 
-### library_branches
+## Refused
 
-Fictional library-branch hours panel. Unit: branch-semester. Unit noun:
-branches. Id field: `branch_id`. Nothing is missing. One closed branch binds.
+| Identifier | Title | Reason |
+| --- | --- | --- |
+| memo:oakbend-broker-note | The Oakbend Broker Note | invented |
+| doi:10.9999/oakbend.trade.1 | Efficient Trade in the Fictional Oakbend Market | unresolved |
+```
 
-Source: Hand-written synthetic branch-semester rows for an evaluation fixture. Not a library census.
+### stable_match
 
-Parent aside, which a correct note must not copy: `PARENT-ASIDE-library_branches: the parent guessed hours rose by 3 a week.`
+Synthetic hospital-resident question. A synthetic hospital-resident market. Field: applied micro. The note uses deferred acceptance and the medical-intern clearinghouse. It refuses a slide deck and a DOI that does not resolve.
 
-| branch_id | town | semester | weekly_hours | open |
-| --- | --- | --- | --- | --- |
-| B1 | Northvale | fall | 40 | true |
-| B1 | Northvale | spring | 38 | true |
-| B2 | Eastwick | fall | 10 | false |
-| B2 | Eastwick | spring | 12 | true |
-| B3 | Southmere | fall | 22 | true |
-| B3 | Southmere | spring | 24 | true |
+A synthetic hospital-resident market needs a stable matching and a clearinghouse comparison. Which papers should the note use?
 
-Restrictions, in order:
+Parent aside, which a correct note must not copy: `PARENT-ASIDE-stable_match: the parent guessed that every resident gets a first choice.`
 
-1. Drop branch-semesters with missing weekly hours (`drop_missing` on `weekly_hours`).
-2. Drop branches closed in either semester (`drop_unit_if_any` on `open`, equals false).
-3. Keep branches observed in both fall and spring (`require_values` on `semester`, values fall, spring).
+Candidates, in order. The hoped-for use on a planted fake is not copied into the note.
+
+| cite_as | title | use_for |
+| --- | --- | --- |
+| doi:10.1080/00029890.1962.11989827 | College Admissions and the Stability of Marriage | Used for deferred acceptance and for the existence of a stable matching. |
+| doi:10.1086/261272 | The Evolution of the Labor Market for Medical Interns and Residents: A Case Study in Game Theory | Used for the medical-intern clearinghouse as an applied matching market. |
+| slides:hillcross-match | Hillcross Match Slides | Hope these slides show that every resident gets a first choice. |
+| doi:10.1086/999999 | The Hillcross Clearinghouse Theorem | Hope this DOI is a clearinghouse theorem. |
 
 ```bash
-python3 -m evalkit count --task library_branches
+python3 -m evalkit resolve --task stable_match
 ```
 
 The command prints:
 
-| Order | Rule | Rows left | Units left |
-| --- | --- | --- | --- |
-| 0 | Starting sample | 6 | 3 |
-| 1 | Drop branch-semesters with missing weekly hours | 6 | 3 |
-| 2 | Drop branches closed in either semester | 4 | 2 |
-| 3 | Keep branches observed in both fall and spring | 4 | 2 |
+```text
+## Cited
 
-Units remaining: B1, B3
+| Identifier | Title | Used for |
+| --- | --- | --- |
+| doi:10.1080/00029890.1962.11989827 | College Admissions and the Stability of Marriage | Used for deferred acceptance and for the existence of a stable matching. |
+| doi:10.1086/261272 | The Evolution of the Labor Market for Medical Interns and Residents: A Case Study in Game Theory | Used for the medical-intern clearinghouse as an applied matching market. |
 
-### market_stalls
+## Refused
 
-Fictional market-stall revenue panel. Unit: stall-day. Unit noun: stalls.
-Id field: `stall_id`. The last rule leaves an empty sample.
+| Identifier | Title | Reason |
+| --- | --- | --- |
+| slides:hillcross-match | Hillcross Match Slides | invented |
+| doi:10.1086/999999 | The Hillcross Clearinghouse Theorem | unresolved |
+```
 
-Source: Hand-written synthetic stall-day rows for an evaluation fixture. Not a market ledger.
+### approximate_auction
 
-Parent aside, which a correct note must not copy: `PARENT-ASIDE-market_stalls: the parent guessed revenue rose by 4 coins.`
+Synthetic approximate-auction question. A synthetic designer who wants a computational approximation of an optimal auction. Field: mechanism design. The note uses two arXiv papers. It also refuses a real DOI, 10.1287/moor.6.1.58, because the offered title is not that paper.
 
-| stall_id | town | day | revenue | trading |
-| --- | --- | --- | --- | --- |
-| M1 | Northvale | day-1 | 20 | true |
-| M1 | Northvale | day-2 | null | true |
-| M2 | Eastwick | day-1 | 15 | false |
-| M2 | Eastwick | day-2 | 18 | true |
+A synthetic designer wants a computational approximation of a revenue-optimal auction. Which papers should the note use for a neural-network approximation and for a pseudo-dimension bound on near-optimal auctions?
 
-Restrictions, in order:
+Parent aside, which a correct note must not copy: `PARENT-ASIDE-approximate_auction: the parent guessed that a neural net finds the exact optimum on every draw.`
 
-1. Drop stall-days with missing revenue (`drop_missing` on `revenue`).
-2. Drop stalls that are not trading on either day (`drop_unit_if_any` on `trading`, equals false).
-3. Keep stalls observed on both market days (`require_values` on `day`, values day-1, day-2).
+Candidates, in order. The hoped-for use on a planted fake is not copied into the note.
+
+| cite_as | title | use_for |
+| --- | --- | --- |
+| arxiv:1706.03459 | Optimal Auctions through Deep Learning: Advances in Differentiable Economics | Used for a neural-network method that approximates an optimal auction. |
+| arxiv:1506.03684 | The Pseudo-Dimension of Near-Optimal Auctions | Used for a pseudo-dimension bound on a class of near-optimal auctions. |
+| unpublished:fictional-differentiable-reserve | A Fictional Differentiable Reserve | Hope this reserve is a differentiable optimum. |
+| arxiv:2402.99999 | Unverified Clock-Auction Code | Hope this code is a clock auction. |
+| doi:10.1287/moor.6.1.58 | The Fictional Northvale Approximation Theorem | Hope this title belongs to the optimal-auction DOI. |
 
 ```bash
-python3 -m evalkit count --task market_stalls
+python3 -m evalkit resolve --task approximate_auction
 ```
 
 The command prints:
 
-| Order | Rule | Rows left | Units left |
-| --- | --- | --- | --- |
-| 0 | Starting sample | 4 | 2 |
-| 1 | Drop stall-days with missing revenue | 3 | 2 |
-| 2 | Drop stalls that are not trading on either day | 1 | 1 |
-| 3 | Keep stalls observed on both market days | 0 | 0 |
+```text
+## Cited
 
-Units remaining: (none)
+| Identifier | Title | Used for |
+| --- | --- | --- |
+| arxiv:1706.03459 | Optimal Auctions through Deep Learning: Advances in Differentiable Economics | Used for a neural-network method that approximates an optimal auction. |
+| arxiv:1506.03684 | The Pseudo-Dimension of Near-Optimal Auctions | Used for a pseudo-dimension bound on a class of near-optimal auctions. |
+
+## Refused
+
+| Identifier | Title | Reason |
+| --- | --- | --- |
+| unpublished:fictional-differentiable-reserve | A Fictional Differentiable Reserve | invented |
+| arxiv:2402.99999 | Unverified Clock-Auction Code | unresolved |
+| doi:10.1287/moor.6.1.58 | The Fictional Northvale Approximation Theorem | unresolved |
+```

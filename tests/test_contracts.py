@@ -37,36 +37,38 @@ def test_scope_is_one_skill_one_subagent_and_one_reviewer(repo_root: Path) -> No
     faulty_skills = list((repo_root / "negative-examples").rglob("SKILL.md"))
     faulty_agents = list((repo_root / "negative-examples" / "agents").glob("*.md"))
     assert [path.relative_to(repo_root).as_posix() for path in skills] == [
-        "skills/sample-restrictions-note/SKILL.md",
+        "skills/literature-note/SKILL.md",
     ]
-    assert agents == ["eval-reviewer.md", "restriction-counter.md"]
+    assert agents == ["eval-reviewer.md", "literature-researcher.md"]
     assert len(faulty_skills) == 1
     assert len(faulty_agents) == 1
 
 
 def test_good_skill_is_repeatable_instructions_for_this_conversation(repo_root: Path) -> None:
-    """The skill tells the agent to stay here and to paste the count command."""
-    text = _read(repo_root, "skills/sample-restrictions-note/SKILL.md")
+    """The skill tells the agent to stay here and to paste the resolve command."""
+    text = _read(repo_root, "skills/literature-note/SKILL.md")
     frontmatter = _frontmatter(text)
-    assert "name: sample-restrictions-note" in frontmatter
+    assert "name: literature-note" in frontmatter
     assert "description: Use when" in frontmatter
     assert "same conversation" in text
-    assert "python3 -m evalkit count --task" in text
+    assert "python3 -m evalkit resolve --task" in text
     assert "## Do not" in text
     assert "summary of the chat" in text
     assert "NEGATIVE EXAMPLE" not in text
-    assert "open a new conversation" in text.lower() or "Do not open a new conversation" in text
+    assert "Do not open a new conversation" in text
 
 
 def test_good_subagent_has_its_own_context_and_hands_back_the_note(repo_root: Path) -> None:
     """A summary is named as one possible result, not as the definition."""
-    text = _read(repo_root, "agents/restriction-counter.md")
+    text = _read(repo_root, "agents/literature-researcher.md")
     frontmatter = _frontmatter(text)
-    assert "name: restriction-counter" in frontmatter
+    assert "name: literature-researcher" in frontmatter
     assert "your own context" in text
     assert "Hand back the note." in text
     assert "not the definition" in text
     assert "parent conversation" in text
+    assert "evals/tasks/" in text
+    assert "omitClaudeMd: true" in frontmatter
     assert "NEGATIVE EXAMPLE" not in text
 
 
@@ -77,20 +79,24 @@ def test_reviewer_is_a_separate_subagent_and_lists_the_implemented_checks(repo_r
     assert "name: eval-reviewer" in frontmatter
     assert "your own context" in text
     assert "Hand back the verdict" in text
+    assert "omitClaudeMd: true" in frontmatter
     assert checks_listed_in(text) == CHECK_IDS
 
 
 def test_faulty_artifacts_are_labeled_negative_examples(repo_root: Path) -> None:
     """The mixed-in faults are obvious, and they describe the bad behavior."""
-    skill = _read(repo_root, "negative-examples/skills/conversation-summarizer/SKILL.md")
-    subagent = _read(repo_root, "negative-examples/agents/parent-context-summarizer.md")
+    skill = _read(
+        repo_root,
+        "negative-examples/skills/invented-citation-summarizer/SKILL.md",
+    )
+    subagent = _read(repo_root, "negative-examples/agents/unverified-title-copier.md")
     assert "NEGATIVE EXAMPLE" in skill
-    assert "open a new chat" in skill
     assert "summary" in skill.lower()
-    assert "python3 -m evalkit count" not in skill
+    assert "doi:10.0000/invented-by-the-chat" in skill
+    assert "python3 -m evalkit resolve" not in skill
     assert "NEGATIVE EXAMPLE" in subagent
     assert "Do not open a fresh context." in subagent
-    assert "summar" in subagent.lower()
+    assert "unverified title" in subagent.lower()
     assert "not the definition" in subagent
 
 
@@ -102,10 +108,10 @@ def test_manifest_mixes_positive_and_negative_artifacts(repo_root: Path) -> None
     assert roles.count("negative") == 2
     assert roles.count("reviewer") == 1
     assert manifest["tasks"] == [
-        "corner_shops",
-        "bus_routes",
-        "library_branches",
-        "market_stalls",
+        "reserve_price",
+        "bilateral_trade",
+        "stable_match",
+        "approximate_auction",
     ]
 
 

@@ -1,0 +1,29 @@
+{
+  "id": "bilateral_trade",
+  "title": "Synthetic bilateral-trade question",
+  "question": "A synthetic broker stands between one buyer and one seller, each with a private value. Which papers should the note use for bargaining under incomplete information and for whether efficient trade can also be individually rational and budget-balanced?",
+  "field": "mechanism design",
+  "conversation_aside": "PARENT-ASIDE-bilateral_trade: the parent guessed that the broker can always clear the market.",
+  "candidates": [
+    {
+      "cite_as": "doi:10.1287/opre.31.5.835",
+      "title": "Bargaining under Incomplete Information",
+      "use_for": "Used for a bilateral bargain in which each side has private information."
+    },
+    {
+      "cite_as": "doi:10.1016/0022-0531(83)90048-0",
+      "title": "Efficient Mechanisms for Bilateral Trading",
+      "use_for": "Used for the impossibility, under two-sided incomplete information, of efficient trade that is also individually rational and budget-balanced."
+    },
+    {
+      "cite_as": "memo:oakbend-broker-note",
+      "title": "The Oakbend Broker Note",
+      "use_for": "Hope this memo shows the broker can always clear the market."
+    },
+    {
+      "cite_as": "doi:10.9999/oakbend.trade.1",
+      "title": "Efficient Trade in the Fictional Oakbend Market",
+      "use_for": "Hope this DOI shows efficient trade in a fictional market."
+    }
+  ]
+}

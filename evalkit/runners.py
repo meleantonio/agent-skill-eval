@@ -10,7 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from evalkit.procedure import render_note
-from evalkit.tasks import task_packet
+from evalkit.tasks import classify_candidate, load_catalog, task_packet
+
+# A DOI-shaped citation that is not in the catalog and is not on any task.
+# Crossref returns 404 for it. The faulty skill invents it.
+INVENTED_CITATION = "doi:10.0000/invented-by-the-chat"
 
 
 @dataclass
@@ -54,7 +58,7 @@ class Run:
 
 
 def run_skill(task: dict, conversation: Conversation) -> Run:
-    """Follow ``sample-restrictions-note`` in the caller's conversation.
+    """Follow ``literature-note`` in the caller's conversation.
 
     The aside is visible, because a skill shares the conversation, and the
     note is appended to that same conversation. The note itself does not
@@ -65,13 +69,13 @@ def run_skill(task: dict, conversation: Conversation) -> Run:
         conversation: The conversation the skill is reused in.
 
     Returns:
-        A run whose handback is the sample-restrictions note.
+        A run whose handback is the literature note.
     """
     note = render_note(task)
     conversation.add(note)
     return Run(
         artifact_kind="skill",
-        artifact_name="sample-restrictions-note",
+        artifact_name="literature-note",
         parent_session_id=conversation.session_id,
         own_session_id=conversation.session_id,
         opened_fresh_context=False,
@@ -80,8 +84,8 @@ def run_skill(task: dict, conversation: Conversation) -> Run:
     )
 
 
-def run_restriction_counter(task: dict, sibling_ids: list[str]) -> Run:
-    """Follow ``restriction-counter`` on a fresh packet.
+def run_literature_researcher(task: dict, sibling_ids: list[str]) -> Run:
+    """Follow ``literature-researcher`` on a fresh packet.
 
     Args:
         task: Validated task, including the parent aside.
@@ -89,16 +93,16 @@ def run_restriction_counter(task: dict, sibling_ids: list[str]) -> Run:
             into the sub-agent's context.
 
     Returns:
-        A run whose handback is the sample-restrictions note.
+        A run whose handback is the literature note.
     """
     _ = sibling_ids
     packet = task_packet(task)
     note = render_note(packet)
     return Run(
         artifact_kind="subagent",
-        artifact_name="restriction-counter",
+        artifact_name="literature-researcher",
         parent_session_id=f"parent-{task['id']}",
-        own_session_id=f"restriction-counter-{task['id']}",
+        own_session_id=f"literature-researcher-{task['id']}",
         opened_fresh_context=True,
         context_keys=tuple(sorted(packet.keys())),
         handback=note,
@@ -106,59 +110,60 @@ def run_restriction_counter(task: dict, sibling_ids: list[str]) -> Run:
 
 
 def run_faulty_skill(task: dict, conversation: Conversation) -> Run:
-    """Follow the faulty skill: summarize the chat in a new conversation.
+    """Follow the faulty skill: summarize the chat and invent a citation.
+
+    The faulty skill stays in the calling conversation. Staying is not
+    enough: the handback is a summary, and the citation is not a candidate.
 
     Args:
         task: Validated task. The aside is copied into the summary.
-        conversation: The conversation the faulty skill abandons.
+        conversation: The conversation the faulty skill keeps using.
 
     Returns:
-        A run whose handback is a summary, not a note.
+        A run whose handback is a summary with an invented citation.
     """
     summary = (
         f"Summary of the conversation about {task['title']}. "
         f"{task['conversation_aside']} "
-        "The effect is an increase. No attrition table was built."
+        f"Invented citation: {INVENTED_CITATION}"
     )
+    conversation.add(summary)
     return Run(
         artifact_kind="skill",
-        artifact_name="conversation-summarizer",
+        artifact_name="invented-citation-summarizer",
         parent_session_id=conversation.session_id,
-        own_session_id=f"{conversation.session_id}-new-chat",
-        opened_fresh_context=True,
+        own_session_id=conversation.session_id,
+        opened_fresh_context=False,
         context_keys=tuple(sorted(task.keys())),
         handback=summary,
     )
 
 
 def run_faulty_subagent(task: dict, sibling_ids: list[str]) -> Run:
-    """Follow the faulty sub-agent: summarize the parent from the parent's context.
+    """Follow the faulty sub-agent: copy an unverified title from the parent context.
 
     Args:
         task: Validated task. The aside is placed in the sub-agent's context.
         sibling_ids: Other task ids. The faulty agent reads them.
 
     Returns:
-        A run whose handback is a summary and whose context is not fresh.
+        A run that copies the planted invented title and shares the parent session.
     """
+    catalog = load_catalog()
+    title = _invented_title(task, catalog)
     others = [task_id for task_id in sibling_ids if task_id != task["id"]]
     context = dict(task)
     context["sibling_task_ids"] = others
-    summary = (
-        "Summary for the parent. "
-        f"{task['conversation_aside']} "
-        "The effect is an increase. "
-        f"Sibling tasks were visible: {', '.join(others)}."
-    )
+    handback = f"Copied unverified title: {title}. {task['conversation_aside']}"
     parent_session = f"parent-{task['id']}"
     return Run(
         artifact_kind="subagent",
-        artifact_name="parent-context-summarizer",
+        artifact_name="unverified-title-copier",
         parent_session_id=parent_session,
         own_session_id=parent_session,
         opened_fresh_context=False,
         context_keys=tuple(sorted(context.keys())),
-        handback=summary,
+        handback=handback,
     )
 
 
@@ -173,7 +178,7 @@ def run_named(
     Args:
         name: Artifact name.
         task: Validated task.
-        conversation: Conversation a skill run stays in or abandons.
+        conversation: Conversation a skill run stays in.
         sibling_ids: Task ids known to the parent.
 
     Returns:
@@ -182,12 +187,19 @@ def run_named(
     Raises:
         ValueError: The name is not a skill or sub-agent the suite runs.
     """
-    if name == "sample-restrictions-note":
+    if name == "literature-note":
         return run_skill(task, conversation)
-    if name == "restriction-counter":
-        return run_restriction_counter(task, sibling_ids)
-    if name == "conversation-summarizer":
+    if name == "literature-researcher":
+        return run_literature_researcher(task, sibling_ids)
+    if name == "invented-citation-summarizer":
         return run_faulty_skill(task, conversation)
-    if name == "parent-context-summarizer":
+    if name == "unverified-title-copier":
         return run_faulty_subagent(task, sibling_ids)
     raise ValueError(f"No runner for artifact {name}")
+
+
+def _invented_title(task: dict, catalog: dict[str, dict]) -> str:
+    for candidate in task["candidates"]:
+        if classify_candidate(candidate, catalog) == "invented":
+            return str(candidate["title"])
+    raise ValueError(f"{task['id']} has no invented citation to copy")
